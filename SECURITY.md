@@ -6,7 +6,7 @@ Security fixes are considered for the current version on the default branch. Ear
 
 ## Reporting a Vulnerability
 
-Use GitHub private security advisories or email <<FILL: security contact email>>. Do not open a public issue for a vulnerability. Include a reproducible description and the affected route or flow. Do not send API keys, tokens, or real malicious file contents.
+Use GitHub private security advisories or email [hasee2b@gmail.com](mailto:hasee2b@gmail.com). Do not open a public issue for a vulnerability. Include a reproducible description and the affected route or flow. Do not send API keys, tokens, or real malicious file contents.
 
 ## Response Expectations
 

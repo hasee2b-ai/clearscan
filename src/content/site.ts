@@ -42,5 +42,5 @@ export const site: SiteContent = {
     'Looking up a hash or checking a file sends only its fingerprint to VirusTotal. Uploaded files and submitted URLs are shared with VirusTotal and its security partners.',
   notAffiliated: 'Not affiliated with VirusTotal.',
   copyright: (year) => `© ${String(year)} Clearscan`,
-  contactEmail: null,
+  contactEmail: 'hasee2b@gmail.com',
 };

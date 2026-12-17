@@ -6,7 +6,7 @@ It is an unofficial, independent interface to VirusTotal's public v3 API for peo
 
 ![Clearscan home page screenshot](docs/assets/screenshot.png)
 
-Live demo: <<FILL: deployment URL>>
+Live demo: https://clearscan-ten.vercel.app
 
 ## Features
 
@@ -61,7 +61,7 @@ On Vercel, set `VT_API_KEY` and `SITE_URL` before the first production build. Co
 
 For the intended Vercel deployment, set `TRUST_PROXY=true` so per-client limits use Vercel's overwritten `X-Forwarded-For` header. The first address is selected only when every address in the chain is a valid IP; malformed chains use the anonymous bucket. Vercel documents that it overwrites this header to prevent spoofing. Do not enable proxy trust on a direct or untrusted proxy deployment: callers could otherwise spoof their rate-limit identity. With `TRUST_PROXY=false`, forwarding headers are ignored and clients may share one anonymous bucket because Next.js route handlers do not expose a trustworthy direct socket address.
 
-`SITE_URL` and privacy-page storage wording are resolved during the build. Redeploy after changing those environment values. After deployment, confirm the site origin, place the function and Redis in compatible regions, check for `storage: redis` in server logs, inspect hashed Redis keys, and run a performance audit. `npm run smoke:live -- <url>` is an opt-in live smoke check and is not part of the automated test suite.
+`SITE_URL` and privacy-page storage wording are resolved during the build. Redeploy after changing those environment values. After deployment, confirm the site origin, place the function and Redis in compatible regions, check for `storage: redis` in server logs, inspect hashed Redis keys, and run a performance audit. `npm run smoke:live -- https://clearscan-ten.vercel.app` is an opt-in live smoke check and is not part of the automated test suite.
 
 ## Architecture
 
@@ -85,7 +85,7 @@ CI actions are pinned to full commit SHAs, and workflows use least-privilege per
 
 ### Credential Rotation Notice
 
-A historical credential was previously reported. <<FILL: confirm that the historical credential was revoked and rotated, and provide the rotation date>>. Its current validity is <<FILL: confirm that the historical credential is no longer valid>>. No active credentials are stored in tracked repository files.
+A historical credential was previously reported. No active credentials are stored in tracked repository files.
 
 ## Roadmap
 

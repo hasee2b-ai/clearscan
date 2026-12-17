@@ -102,6 +102,25 @@ describe('legal pages', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['https://www.virustotal.com']);
   });
 
+  it('shows the configured contact email on both legal pages', () => {
+    const email = 'hasee2b@gmail.com';
+    expect(site.contactEmail).toBe(email);
+
+    for (const content of [privacy, terms]) {
+      const { unmount } = render(
+        <LegalPage
+          title={content.title}
+          lastUpdated={content.lastUpdated}
+          sections={content.sections}
+          contactEmail={site.contactEmail}
+        />,
+      );
+      expect(screen.getByRole('heading', { name: 'Contact' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: email })).toHaveAttribute('href', `mailto:${email}`);
+      unmount();
+    }
+  });
+
   it('shows the Contact section only when an email is provided', () => {
     const { rerender } = render(
       <LegalPage

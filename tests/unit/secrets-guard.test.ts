@@ -99,6 +99,16 @@ describe('secrets guard', () => {
     expect(suspiciousStrings).toEqual([]);
   });
 
+  it('keeps FILL placeholders out of README.md and SECURITY.md', () => {
+    const docs = ['README.md', 'SECURITY.md'].map((name) => path.join(repo, name));
+    const offenders = docs.filter((file) => readText(file).includes('FILL'));
+
+    expect(violationMessage('documentation placeholders', offenders)).toBe(
+      'Secret guard failed (documentation placeholders): ',
+    );
+    expect(offenders).toEqual([]);
+  });
+
   it('actually checks the .env.example file', () => {
     const example = readText(EXAMPLE_PATH);
     expect(example).toContain('VT_API_KEY=');
