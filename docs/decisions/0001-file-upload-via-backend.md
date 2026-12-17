@@ -23,6 +23,9 @@ uploads at `UPLOAD_MAX_BYTES = 4 MB`, below the Vercel body limit, and show a cl
 message for larger unknown files. Known files are found by SHA-256 lookup first and
 are never uploaded, so their size is unrestricted by our route.
 
+Consent is enforced at the API as a contract check, not as proof of user intent. The
+browser sends `consent=true` only after the user explicitly confirms the upload.
+
 ## Consequences
 
 - Unknown files over 4 MB cannot be uploaded through Clearscan.

@@ -54,9 +54,26 @@ export async function POST(request: Request): Promise<Response> {
       return badRequest('Malformed upload.');
     }
 
+    const consent = form.getAll('consent');
+    if (consent.length !== 1 || consent[0] !== 'true') {
+      return noStoreJson(
+        {
+          error: {
+            code: 'consent_required',
+            message: 'Confirm that you want to upload this file to VirusTotal.',
+          },
+        },
+        400,
+      );
+    }
+
     const keys = [...form.keys()];
-    if (keys.length !== 1 || keys[0] !== 'file') {
-      return badRequest('Exactly one file field is required.');
+    if (
+      keys.length !== 2 ||
+      form.getAll('file').length !== 1 ||
+      keys.some((key) => key !== 'file' && key !== 'consent')
+    ) {
+      return badRequest('Exactly one file field and one consent field are required.');
     }
     const entry = form.get('file');
     if (!(entry instanceof File)) {

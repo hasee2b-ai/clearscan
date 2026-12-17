@@ -58,6 +58,7 @@ const MESSAGES = {
   unavailable: 'The scan service is unavailable. Please try again later.',
   unknown: 'Something went wrong. Please try again.',
   tooLarge: 'This file is too large to upload here. The limit is 4 MB.',
+  consent: 'Confirm that you want to upload this file to VirusTotal.',
 } as const;
 
 function readRetryAfter(response: Response, body: unknown): number {
@@ -89,6 +90,9 @@ function failureFor(response: Response, body: unknown): ApiFailure {
     };
   }
   if (response.status === 400) {
+    if (isApiErrorBody(body) && body.error.code === 'consent_required') {
+      return { kind: 'invalid_input', message: MESSAGES.consent };
+    }
     return { kind: 'invalid_input', message: MESSAGES.invalid };
   }
   if (response.status === 413) {
@@ -183,6 +187,7 @@ export function createFetchScanApi(fetchFn: FetchFn = fetch): ScanApiClient {
     async uploadFile(file, signal): Promise<UploadOutcome> {
       const form = new FormData();
       form.append('file', file);
+      form.append('consent', 'true');
       const result = await request(API_ROUTES.files, {
         method: 'POST',
         body: form,

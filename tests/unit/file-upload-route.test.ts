@@ -14,6 +14,7 @@ const SECRET = 'route_upload_secret_must_not_leak';
 const UPSTREAM_TEXT = 'upstream detail that must not leak';
 const FILE_NAME = 'sensitive-name.txt';
 const SHA = 'b'.repeat(64);
+const CONSENT_MESSAGE = 'Confirm that you want to upload this file to VirusTotal.';
 
 let submitFile: MockInstance;
 
@@ -27,13 +28,15 @@ function limiter(maxRequests: number) {
   });
 }
 
+type FormField = readonly [string, File | string];
+
 function multipart(options: {
-  readonly fields?: ReadonlyArray<readonly [string, File]>;
+  readonly fields?: ReadonlyArray<FormField>;
   readonly declaredLength?: string | null;
 }): Request {
   const form = new FormData();
-  for (const [name, file] of options.fields ?? []) {
-    form.append(name, file);
+  for (const [name, value] of options.fields ?? []) {
+    form.append(name, value);
   }
   const headers = new Headers();
   if (options.declaredLength !== null) {
@@ -50,6 +53,10 @@ function file(bytes: Uint8Array, name = FILE_NAME): File {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return new File([buffer], name, { type: 'text/plain' });
+}
+
+function withConsent(entries: ReadonlyArray<FormField>): ReadonlyArray<FormField> {
+  return [...entries, ['consent', 'true']];
 }
 
 beforeEach(() => {
@@ -78,9 +85,14 @@ describe('POST /api/files', () => {
     expect(maxDuration).toBeLessThanOrEqual(300);
   });
 
-  it('returns the queued DTO with no-store', async () => {
+  it('returns the queued DTO with no-store when valid consent is supplied', async () => {
     const response = await uploadRoute(
-      multipart({ fields: [['file', file(new Uint8Array([1, 2]))]] }),
+      multipart({
+        fields: [
+          ['file', file(new Uint8Array([1, 2]))],
+          ['consent', 'true'],
+        ],
+      }),
     );
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
@@ -91,6 +103,70 @@ describe('POST /api/files', () => {
     });
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(submitFile).toHaveBeenCalledTimes(1);
+    expect(submitFile).toHaveBeenCalledWith(FILE_NAME, new Uint8Array([1, 2]));
+  });
+
+  const consentFailures: ReadonlyArray<readonly [string, ReadonlyArray<FormField>]> = [
+    ['missing consent', [['file', file(new Uint8Array([1]))]]],
+    [
+      'consent=false',
+      [
+        ['file', file(new Uint8Array([1]))],
+        ['consent', 'false'],
+      ],
+    ],
+    [
+      'duplicate consent',
+      [
+        ['file', file(new Uint8Array([1]))],
+        ['consent', 'true'],
+        ['consent', 'true'],
+      ],
+    ],
+  ];
+
+  it.each(consentFailures)('rejects %s with consent_required', async (_label, fields) => {
+    const response = await uploadRoute(multipart({ fields }));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: 'consent_required', message: CONSENT_MESSAGE },
+    });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(submitFile).not.toHaveBeenCalled();
+  });
+
+  it('rejects an extra field alongside valid consent with 400', async () => {
+    const response = await uploadRoute(
+      multipart({
+        fields: [
+          ['file', file(new Uint8Array([1]))],
+          ['consent', 'true'],
+          ['extra', 'value'],
+        ],
+      }),
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'invalid_input' },
+    });
+    expect(submitFile).not.toHaveBeenCalled();
+  });
+
+  it('checks consent before reading the file bytes', async () => {
+    const arrayBuffer = vi.spyOn(File.prototype, 'arrayBuffer');
+    try {
+      const response = await uploadRoute(
+        multipart({ fields: [['file', file(new Uint8Array([1]))]] }),
+      );
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: 'consent_required' },
+      });
+      expect(arrayBuffer).not.toHaveBeenCalled();
+      expect(submitFile).not.toHaveBeenCalled();
+    } finally {
+      arrayBuffer.mockRestore();
+    }
   });
 
   it('rejects a non-multipart content type with 415', async () => {
@@ -107,7 +183,10 @@ describe('POST /api/files', () => {
 
   it('rejects a missing Content-Length with 411', async () => {
     const response = await uploadRoute(
-      multipart({ fields: [['file', file(new Uint8Array([1]))]], declaredLength: null }),
+      multipart({
+        fields: withConsent([['file', file(new Uint8Array([1]))]]),
+        declaredLength: null,
+      }),
     );
     expect(response.status).toBe(411);
     expect(submitFile).not.toHaveBeenCalled();
@@ -116,7 +195,10 @@ describe('POST /api/files', () => {
 
   it('rejects an oversized declared length with 413 before reading the body', async () => {
     const response = await uploadRoute(
-      multipart({ fields: [['file', file(new Uint8Array([1]))]], declaredLength: '99999999' }),
+      multipart({
+        fields: withConsent([['file', file(new Uint8Array([1]))]]),
+        declaredLength: '99999999',
+      }),
     );
     expect(response.status).toBe(413);
     expect(submitFile).not.toHaveBeenCalled();
@@ -124,16 +206,23 @@ describe('POST /api/files', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
-  const invalidFields: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, File]>]> = [
-    ['no file field', []],
+  const invalidFields: ReadonlyArray<readonly [string, ReadonlyArray<FormField>]> = [
+    ['no file field', [['consent', 'true']]],
     [
       'two files',
       [
         ['file', file(new Uint8Array([1]))],
         ['file', file(new Uint8Array([2]))],
+        ['consent', 'true'],
       ],
     ],
-    ['wrong field name', [['upload', file(new Uint8Array([1]))]]],
+    [
+      'wrong field name',
+      [
+        ['upload', file(new Uint8Array([1]))],
+        ['consent', 'true'],
+      ],
+    ],
   ];
 
   it.each(invalidFields)('rejects %s with 400', async (_label, fields) => {
@@ -144,7 +233,9 @@ describe('POST /api/files', () => {
   });
 
   it('rejects an empty file with 400', async () => {
-    const response = await uploadRoute(multipart({ fields: [['file', file(new Uint8Array(0))]] }));
+    const response = await uploadRoute(
+      multipart({ fields: withConsent([['file', file(new Uint8Array(0))]]) }),
+    );
     expect(response.status).toBe(400);
     expect(submitFile).not.toHaveBeenCalled();
   });
@@ -160,13 +251,35 @@ describe('POST /api/files', () => {
       },
     } as unknown as ServerInfrastructure);
 
-    const first = await uploadRoute(multipart({ fields: [['file', file(new Uint8Array([1]))]] }));
-    const second = await uploadRoute(multipart({ fields: [['file', file(new Uint8Array([1]))]] }));
+    const fields = withConsent([['file', file(new Uint8Array([1]))]]);
+    const first = await uploadRoute(multipart({ fields }));
+    const second = await uploadRoute(multipart({ fields }));
 
     expect(first.status).toBe(200);
     expect(second.status).toBe(429);
     expect(second.headers.get('retry-after')).toBeTruthy();
     expect(second.headers.get('cache-control')).toBe('no-store');
+    expect(submitFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('rate-limits before checking consent', async () => {
+    mockedInfra.mockReturnValue({
+      scanService: { submitFile },
+      ipLimiters: {
+        submit: limiter(10),
+        lookup: limiter(10),
+        poll: limiter(10),
+        upload: limiter(1),
+      },
+    } as unknown as ServerInfrastructure);
+
+    const first = await uploadRoute(
+      multipart({ fields: withConsent([['file', file(new Uint8Array([1]))]]) }),
+    );
+    const second = await uploadRoute(multipart({ fields: [['file', file(new Uint8Array([1]))]] }));
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
     expect(submitFile).toHaveBeenCalledTimes(1);
   });
 
@@ -179,7 +292,7 @@ describe('POST /api/files', () => {
   it.each(errorCases)('maps errors to generic safe responses', async (makeError, status) => {
     submitFile.mockRejectedValue(makeError());
     const response = await uploadRoute(
-      multipart({ fields: [['file', file(new Uint8Array([1]))]] }),
+      multipart({ fields: withConsent([['file', file(new Uint8Array([1]))]]) }),
     );
     expect(response.status).toBe(status);
     const body = await response.text();
@@ -192,7 +305,9 @@ describe('POST /api/files', () => {
 
   it('never logs the file name, hash, bytes or key', async () => {
     submitFile.mockRejectedValue(new Error(`${SECRET} ${UPSTREAM_TEXT} ${FILE_NAME} ${SHA}`));
-    await uploadRoute(multipart({ fields: [['file', file(new Uint8Array([1, 2, 3]))]] }));
+    await uploadRoute(
+      multipart({ fields: withConsent([['file', file(new Uint8Array([1, 2, 3]))]]) }),
+    );
 
     const output = vi
       .mocked(console.error)

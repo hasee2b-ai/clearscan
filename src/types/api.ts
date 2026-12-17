@@ -5,6 +5,7 @@ export type ApiErrorCode =
   | 'invalid_input'
   | 'invalid_url'
   | 'file_too_large'
+  | 'consent_required'
   | 'rate_limited'
   | 'provider_quota_exceeded'
   | 'provider_unavailable'

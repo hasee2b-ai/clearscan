@@ -119,8 +119,21 @@ test('unknown small file: confirms before a single upload, then polls to complet
   ).toBeVisible({ timeout: 10_000 });
   expect(uploads).toHaveLength(1);
   expect(uploads[0]).toContain('name="file"');
+  expect(uploads[0]).toContain('name="consent"');
+  expect(uploads[0]).toMatch(/name="consent"\r\n\r\ntrue/);
   expect(polls()).toBeGreaterThanOrEqual(2);
   await expect(page.getByText('This file was uploaded to VirusTotal for this scan.')).toBeVisible();
+});
+
+test('unknown small file: no upload request is made before the user confirms', async ({ page }) => {
+  await mockLookup(page, async () => [{ error: { code: 'not_found', message: 'no report' } }, 404]);
+  const uploads = await mockUpload(page);
+
+  await choose(page);
+
+  await expect(page.getByRole('button', { name: 'Upload and scan' })).toBeVisible();
+  await page.waitForTimeout(250);
+  expect(uploads).toHaveLength(0);
 });
 
 test('unknown file over the upload cap shows the large-file link and never uploads', async ({

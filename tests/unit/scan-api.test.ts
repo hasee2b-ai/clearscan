@@ -178,15 +178,39 @@ describe('fetch ScanApiClient', () => {
       },
     );
 
-    it('posts FormData with the file and no manual Content-Type', async () => {
+    it('posts FormData with the file and consent and no manual Content-Type', async () => {
       const { client, fetchFn } = clientReturning(json(uploadBody));
       const file = new File(['hello'], 'sample.txt');
       await expect(client.uploadFile(file)).resolves.toEqual(uploadBody);
       const init = fetchFn.mock.calls[0]?.[1];
       expect(init?.method).toBe('POST');
       expect(init?.body).toBeInstanceOf(FormData);
-      expect((init?.body as FormData).get('file')).toBe(file);
+      const form = init?.body as FormData;
+      expect(form.get('file')).toBe(file);
+      expect(form.get('consent')).toBe('true');
+      expect([...form.keys()]).toEqual(['file', 'consent']);
       expect(Object.keys(init?.headers ?? {})).toHaveLength(0);
+    });
+
+    it('maps consent_required upload failures to the consent message', async () => {
+      const { client } = clientReturning(
+        json(
+          {
+            error: {
+              code: 'consent_required',
+              message: 'Confirm that you want to upload this file to VirusTotal.',
+            },
+          },
+          400,
+        ),
+      );
+      await expect(client.uploadFile(new File(['x'], 'a.txt'))).resolves.toEqual({
+        kind: 'failure',
+        failure: {
+          kind: 'invalid_input',
+          message: 'Confirm that you want to upload this file to VirusTotal.',
+        },
+      });
     });
 
     it.each([

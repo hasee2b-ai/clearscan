@@ -100,6 +100,7 @@ export const API_ERROR_CODES = [
   'invalid_input',
   'invalid_url',
   'file_too_large',
+  'consent_required',
   'rate_limited',
   'provider_quota_exceeded',
   'provider_unavailable',
